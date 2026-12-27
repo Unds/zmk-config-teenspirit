@@ -7,10 +7,10 @@ manifest:
   projects:
     - name: zmk
       remote: zmkfirmware
-      revision: main
+      revision: 9ebbeff0a8b69a42f14aec022cdf16c7a107b9e0
       import: app/west.yml
     - name: zmk-keyboards-teenspirit
       remote: kilipan
-      revision: main
+      revision: 835e8ee3e47af9ca474bb0a2c0ea95defc54f2cf
   self:
     path: config
