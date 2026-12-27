@@ -30,7 +30,7 @@
 
 #define COMBO(NAME, BINDINGS, KEYPOS) \
 combo_##NAME { \
-    timeout-ms = <20>; \
+    timeout-ms = <40>; \
     bindings = <BINDINGS>; \
     key-positions = <KEYPOS>; \
 };
@@ -119,7 +119,7 @@ combo_##NAME { \
             compatible = "zmk,behavior-hold-tap";
             #binding-cells = <2>;
             flavor = "balanced";
-            tapping-term-ms = <150>;
+            tapping-term-ms = <200>;
             quick-tap-ms = <100>;
             bindings = <&kp>, <&kp>;
             // opposite side hand keys
@@ -129,7 +129,7 @@ combo_##NAME { \
             compatible = "zmk,behavior-hold-tap";
             #binding-cells = <2>;
             flavor = "balanced";
-            tapping-term-ms = <150>;
+            tapping-term-ms = <200>;
             quick-tap-ms = <100>;
             bindings = <&kp>, <&kp>;
             // opposite side hand keys
@@ -181,7 +181,7 @@ combo_##NAME { \
         navigation {
             bindings = <
                 &sk LCTRL      &sk LALT       &sk LGUI       &sk LSHFT          &kp LEFT       &kp DOWN       &kp UP         &kp RIGHT
-                               &kp C_AC_COPY  &kp C_AC_CUT   &kp C_AC_PASTE     &kp HOME       &kp C_MUTE     &kp END
+                               &kp LC(C)      &kp LC(X)      &kp LC(V)          &kp HOME       &kp C_MUTE     &kp END
                                               &trans         &trans             &kp C_VOL_DN   &kp C_VOL_UP
             >;
         };
