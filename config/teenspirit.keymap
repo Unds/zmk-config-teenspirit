@@ -117,8 +117,8 @@ combo_##NAME { \
 /* paging */
         COMBO(pgup, &kp PG_UP, 12 17)
         COMBO(pgdn, &kp PG_DN, 11 17)
-/* Windows + Shift + S: Snipping Tool */
-        COMBO(snip, &kp LG(LS(S)), 8 13)
+/* Windows + Shift + S: Snipping Tool (left ring finger and outer thumb) */
+        TCOMBO(snip, &kp LG(LS(S)), 8 14, 50)
     };
 };
 
