@@ -114,6 +114,9 @@ combo_##NAME { \
         COMBO(bspc, &kp BSPC, 4 6)
         SLOWCOMBO(del, &kp DEL, 5 7)
         COMBO(delword, &kp LC(BSPC), 4 7)
+/* paging */
+        COMBO(pgup, &kp PG_UP, 12 17)
+        COMBO(pgdn, &kp PG_DN, 11 17)
     };
 };
 
