@@ -186,12 +186,12 @@ combo_##NAME { \
 };
 
 
-// Holding both left thumbs (NUM + NAV) turns on the mouse layer.
+// Holding Space and E (NAV + SYM), one thumb on each hand, turns on the mouse layer.
 / {
     conditional_layers {
         compatible = "zmk,conditional-layers";
         mouse {
-            if-layers = <NUM NAV>;
+            if-layers = <NAV SYM>;
             then-layer = <MOUSE>;
         };
     };
@@ -217,27 +217,27 @@ combo_##NAME { \
                                               &my_lt NUM SQT &space_lt NAV SPACE  &my_lt SYM E   &my_lt FUN TAB
             >;
         };
-        // Space is a plain my_lt here: retro-tap would delay NAV, and so the mouse layer, until
-        // the next key, and a combo would fire instead of a diagonal.
         numbers {
             bindings = <
                 &hl LCTRL PLUS &hl LALT MINUS &hl LGUI STAR  &hl LSHFT SLASH    &kp N4         &kp N5         &kp N6         &dotcol
                                &kp N9         &kp N8         &kp N7             &kp N1         &kp N2         &kp N3
-                                              &trans         &my_lt NAV SPACE   &kp E          &kp N0
+                                              &trans         &trans             &kp E          &kp N0
             >;
         };
         navigation {
             bindings = <
                 &sk LCTRL      &sk LALT       &sk LGUI       &sk LSHFT          &kp LEFT       &kp DOWN       &kp UP         &kp RIGHT
                                &kp LC(C)      &kp LC(X)      &kp LC(V)          &kp HOME       &kp C_MUTE     &kp END
-                                              &trans         &trans             &kp C_VOL_DN   &kp C_VOL_UP
+                                              &trans         &trans             &my_lt SYM C_VOL_DN &kp C_VOL_UP
             >;
         };
+        // Space is a plain my_lt here: retro-tap would delay NAV, and so the mouse layer, until
+        // the next key, and a combo would fire instead of a diagonal.
         symbols {
             bindings = <
                 &kp EXCL       &kp AT         &kp HASH       &kp DOLLAR         &kp AMPERSAND  &kp ASTERISK   &kp PERCENT    &kp CARET
                                &kp GRAVE      &kp DQT        &kp UNDERSCORE     &kp BACKSLASH  &kp PIPE       &kp EQUAL
-                                              &kp TILDE      &trans             &trans         &trans
+                                              &kp TILDE      &my_lt NAV SPACE   &trans         &trans
             >;
         };
         function {
@@ -250,8 +250,8 @@ combo_##NAME { \
         mouse {
             bindings = <
                 &kp LCTRL      &none          &mo SLOW       &kp LSHFT          &mmv MOVE_LEFT &mmv MOVE_DOWN &mmv MOVE_UP   &mmv MOVE_RIGHT
-                               &none          &none          &none              &mkp LCLK      &mkp MCLK      &mkp RCLK
-                                              &trans         &trans             &msc SCRL_DOWN &msc SCRL_UP
+                               &none          &msc SCRL_UP   &msc SCRL_DOWN     &mkp LCLK      &mkp MCLK      &mkp RCLK
+                                              &none          &trans             &trans         &none
             >;
         };
         slow {
