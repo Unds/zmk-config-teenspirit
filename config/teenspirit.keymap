@@ -158,6 +158,16 @@ combo_##NAME { \
             quick-tap-ms = <100>;
             bindings = <&mo &kp>, <&kp>;
         };
+        // Space: more time to tap, and a long press with no other key still types a space.
+        space_lt: space_layer_tap {
+            compatible = "zmk,behavior-hold-tap";
+            #binding-cells = <2>;
+            flavor = "tap-preferred";
+            tapping-term-ms = <200>;
+            quick-tap-ms = <100>;
+            retro-tap;
+            bindings = <&mo &kp>, <&kp>;
+        };
         dotcol: dot_colon {
             compatible = "zmk,behavior-mod-morph";
             #binding-cells = <0>;
@@ -202,14 +212,16 @@ combo_##NAME { \
             bindings = <
                 &hl LCTRL R    &hl LALT S     &hl LGUI T     &hl LSHFT H        &hr RSHFT N    &hr RGUI A     &hr LALT I     &hr RCTRL O
                                &kp C          &kp G          &kp D              &kp L          &kp U          &kp Y
-                                              &my_lt NUM SQT &my_lt NAV SPACE   &my_lt SYM E   &my_lt FUN TAB
+                                              &my_lt NUM SQT &space_lt NAV SPACE  &my_lt SYM E   &my_lt FUN TAB
             >;
         };
+        // Space is a plain my_lt here: retro-tap would delay NAV, and so the mouse layer, until
+        // the next key, and a combo would fire instead of a diagonal.
         numbers {
             bindings = <
                 &hl LCTRL PLUS &hl LALT MINUS &hl LGUI STAR  &hl LSHFT SLASH    &kp N4         &kp N5         &kp N6         &dotcol
                                &kp N9         &kp N8         &kp N7             &kp N1         &kp N2         &kp N3
-                                              &trans         &trans             &kp E          &kp N0
+                                              &trans         &my_lt NAV SPACE   &kp E          &kp N0
             >;
         };
         navigation {
