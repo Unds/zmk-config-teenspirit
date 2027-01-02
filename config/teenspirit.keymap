@@ -199,6 +199,11 @@ combo_##NAME { \
             retro-tap;
             bindings = <&mo &kp>, <&kp>;
         };
+        // Hold one second and let go: types the typing totals. Hold six seconds: resets them.
+        tcount: typing_counter {
+            compatible = "teenspirit,behavior-typing-counter";
+            #binding-cells = <0>;
+        };
         dotcol: dot_colon {
             compatible = "zmk,behavior-mod-morph";
             #binding-cells = <0>;
@@ -271,7 +276,7 @@ combo_##NAME { \
         };
         function {
             bindings = <
-                &bootloader    &kp F12        &kp F11        &kp F10            &kp F4         &kp F5         &kp F6         &none
+                &bootloader    &kp F12        &kp F11        &kp F10            &kp F4         &kp F5         &kp F6         &tcount
                                &kp F9         &kp F8         &kp F7             &kp F1         &kp F2         &kp F3
                                               &trans         &trans             &trans         &trans
             >;

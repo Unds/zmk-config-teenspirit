@@ -1,0 +1,22 @@
+config TEENSPIRIT_TYPING_COUNTER
+	bool "Keep typing totals on the keyboard (counts only, never text or key order)"
+	select FLASH
+	select FLASH_MAP
+	select FLASH_PAGE_LAYOUT
+	select NVS
+
+if TEENSPIRIT_TYPING_COUNTER
+
+config TEENSPIRIT_TYPING_COUNTER_SAVE_MINUTES
+	int "Shortest time between two saves, in minutes"
+	default 5
+
+config TEENSPIRIT_TYPING_COUNTER_SAVE_IDLE_SECONDS
+	int "How long the keys must be untouched before a save, in seconds"
+	default 20
+
+config TEENSPIRIT_TYPING_COUNTER_NAME
+	string "Firmware name in the report (lower case letters and digits only)"
+	default "counter1"
+
+endif

@@ -1,0 +1,5 @@
+description: Hold for one second and let go to type the totals, hold for six seconds to reset them
+
+compatible: "teenspirit,behavior-typing-counter"
+
+include: zero_param.yaml
