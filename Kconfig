@@ -17,6 +17,10 @@ config TEENSPIRIT_TYPING_COUNTER_SAVE_IDLE_SECONDS
 
 config TEENSPIRIT_TYPING_COUNTER_NAME
 	string "Firmware name in the report (lower case letters and digits only)"
-	default "counter1"
+	default "counter2"
+
+config TEENSPIRIT_TYPING_COUNTER_MOUSE_LAYER
+	int "First mouse layer; presses on it and above are left out of the typing totals"
+	default 5
 
 endif

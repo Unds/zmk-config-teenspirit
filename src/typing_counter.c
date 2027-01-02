@@ -3,6 +3,7 @@
  *
  * Only totals are kept: how often and how long each key is pressed, how often holds and chords
  * happen, and which key came just before a Backspace. No text and no order of keys is stored.
+ * Keys used to move the mouse are counted apart, because those long holds say nothing about typing.
  *
  * The two __wrap_ functions see every key press and every action, count, and hand over to ZMK
  * unchanged. Everything here runs on the system work queue, like ZMK's own key handling.
@@ -26,8 +27,11 @@
 
 #include <dt-bindings/zmk/keys.h>
 #include <zmk/behavior.h>
-#include <zmk/events/keycode_state_changed.h>
+#include <zmk/endpoints.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/layer_state_changed.h>
 #include <zmk/events/position_state_changed.h>
+#include <zmk/hid.h>
 #include <zmk/keymap.h>
 #include <zmk/virtual_key_position.h>
 
@@ -40,7 +44,11 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define ACTIVE_GAP_MS 5000 /* longer pauses than this don't count as typing time */
 #define REPORT_HOLD_MS 1000
 #define RESET_HOLD_MS 6000
-#define LAYOUT_VERSION 1
+#define REPORT_STEP_MS 10
+#define RETRY_MS 5
+#define MAX_RETRIES 100 /* in a row */
+#define MOUSE_LAYER CONFIG_TEENSPIRIT_TYPING_COUNTER_MOUSE_LAYER
+#define LAYOUT_VERSION 2
 
 static const uint16_t bin_top[BINS - 1] = {80, 120, 160, 200, 250, 350, 600};
 
@@ -66,6 +74,9 @@ struct general {
     uint32_t version;
     uint32_t active_s;
     uint32_t starts;
+    uint32_t saves;
+    uint32_t mouse_presses;
+    uint32_t mouse_s;
 };
 
 struct chord_info {
@@ -98,6 +109,11 @@ static int64_t last_event_at;
 static int last_pressed = NONE; /* last physical key down */
 static int pending_roll = NONE; /* waits for the next event, so that chords aren't counted */
 static uint32_t active_ms;
+static uint32_t mouse_ms;
+static int64_t mouse_since; /* 0 when the mouse layer is off */
+static bool is_mouse[KEYS]; /* this press belongs to the mouse, not to typing */
+static uint32_t failed_saves;  /* since plugged in */
+static uint32_t report_retries; /* since plugged in */
 enum hold_state { HOLD_NO, HOLD_LONE, HOLD_USED, HOLD_SAME };
 static uint8_t hold_state[KEYS];
 static bool is_hold_tap[KEYS];
@@ -196,16 +212,30 @@ static void load(void) {
 }
 
 static void save(void) {
-    if (!fs_ok || !dirty) {
+    if (!dirty) {
+        return;
+    }
+    if (!fs_ok) {
+        failed_saves++;
         return;
     }
     general.active_s += active_ms / 1000;
     active_ms %= 1000;
+    general.mouse_s += mouse_ms / 1000;
+    mouse_ms %= 1000;
+    general.saves++;
     int a = nvs_write(&fs, ID_KEYS, keys, sizeof(keys));
     int b = nvs_write(&fs, ID_CHORDS, chord_totals, sizeof(chord_totals));
     int c = nvs_write(&fs, ID_GENERAL, &general, sizeof(general));
     LOG_DBG("typing counter: saved (%d %d %d)", a, b, c);
-    dirty = a < 0 || b < 0 || c < 0;
+    struct general check;
+    dirty = a < 0 || b < 0 || c < 0 ||
+            nvs_read(&fs, ID_GENERAL, &check, sizeof(check)) != sizeof(check) ||
+            memcmp(&check, &general, sizeof(check)) != 0;
+    if (dirty) {
+        general.saves--;
+        failed_saves++;
+    }
     saved_at = k_uptime_get();
 }
 
@@ -237,11 +267,48 @@ static void commit_roll(void) {
     }
 }
 
+/* When the mouse layer comes on, the keys already down (its thumbs) are mouse keys too. */
+static int layer_listener(const zmk_event_t *eh) {
+    bool on = zmk_keymap_highest_layer_active() >= MOUSE_LAYER;
+    int64_t now = k_uptime_get();
+
+    if (on && !mouse_since) {
+        mouse_since = now;
+        for (int i = 0; i < KEYS; i++) {
+            if (down_at[i] && !is_mouse[i]) {
+                is_mouse[i] = true;
+                general.mouse_presses++;
+            }
+        }
+        /* A Backspace after this may be for text picked with the mouse. */
+        last_typed = NONE;
+        last_late = NONE;
+        pending_roll = NONE;
+    } else if (!on && mouse_since) {
+        mouse_ms += now - mouse_since;
+        mouse_since = 0;
+    }
+    return ZMK_EV_EVENT_BUBBLE;
+}
+
+ZMK_LISTENER(typing_counter, layer_listener);
+ZMK_SUBSCRIPTION(typing_counter, zmk_layer_state_changed);
+
+static void count_time(int64_t t) {
+    if (last_event_at && !mouse_since) {
+        active_ms += CLAMP(t - last_event_at, 0, ACTIVE_GAP_MS);
+    }
+}
+
 static void count_press(int pos, int64_t t) {
     commit_roll();
 
-    if (last_event_at) {
-        active_ms += CLAMP(t - last_event_at, 0, ACTIVE_GAP_MS);
+    is_mouse[pos] = mouse_since != 0;
+    if (is_mouse[pos]) {
+        general.mouse_presses++;
+        down_at[pos] = MAX(t, 1);
+        last_pressed = NONE;
+        return;
     }
 
     if (last_pressed != NONE && last_pressed != pos && down_at[last_pressed]) {
@@ -269,6 +336,10 @@ static void count_release(int pos, int64_t t) {
     if (!down_at[pos]) {
         return;
     }
+    if (is_mouse[pos]) {
+        down_at[pos] = 0;
+        return;
+    }
     uint32_t ms = CLAMP(t - down_at[pos], 0, 60000);
     int bin = 0;
     while (bin < BINS - 1 && ms >= bin_top[bin]) {
@@ -285,6 +356,7 @@ int __real_raise_zmk_position_state_changed(struct zmk_position_state_changed ev
 
 int __wrap_raise_zmk_position_state_changed(struct zmk_position_state_changed ev) {
     if (ev.position < KEYS) {
+        count_time(ev.timestamp);
         if (ev.state) {
             cancel_report();
             count_press(ev.position, ev.timestamp);
@@ -330,7 +402,9 @@ static void count_action(const struct zmk_behavior_binding *binding, uint32_t po
     if (!pressed) {
         if (!chord && hold_state[pos] != HOLD_NO &&
             (key_press || strcmp(name, DEVICE_DT_NAME(DT_NODELABEL(mo))) == 0)) {
-            switch (hold_state[pos]) {
+            switch (is_mouse[pos] ? HOLD_NO : hold_state[pos]) {
+            case HOLD_NO:
+                break;
             case HOLD_LONE:
                 keys[pos].hold_lone++;
                 break;
@@ -416,6 +490,8 @@ int __wrap_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *bindin
 static char report[4096];
 static int report_len, report_at = NONE;
 static bool report_key_down;
+static bool key_sent; /* the PC has the press of the current character, not its release yet */
+static int retries_in_a_row;
 static enum { NOTHING, REPORT, RESET } request;
 
 static void report_work_cb(struct k_work *work);
@@ -446,9 +522,23 @@ static uint32_t encode(char c) {
     }
 }
 
-static void send(bool down) {
-    raise_zmk_keycode_state_changed_from_encoded(encode(report[report_at]), down, k_uptime_get());
-    report_key_down = down;
+/*
+ * Changes the key and sends it straight to the PC, instead of raising an event, because only this
+ * way tells whether USB took it. USB refuses when the last report hasn't been collected yet, and a
+ * refused press would be a missing character.
+ */
+static int send(bool down) {
+    uint32_t usage = encode(report[report_at]);
+
+    if (down != report_key_down) {
+        if (down) {
+            zmk_hid_press(usage);
+        } else {
+            zmk_hid_release(usage);
+        }
+        report_key_down = down;
+    }
+    return zmk_endpoint_send_report(HID_USAGE_KEY);
 }
 
 static void cancel_report(void) {
@@ -457,7 +547,7 @@ static void cancel_report(void) {
     }
     k_work_cancel_delayable(&report_work);
     if (report_key_down) {
-        send(false);
+        send(false); /* if this one is refused, the key that stopped us sends the same news */
     }
     report_at = NONE;
 }
@@ -471,7 +561,9 @@ static void cancel_report(void) {
 static void build_report(void) {
     report_len = 0;
     uint32_t s = general.active_s + active_ms / 1000;
-    ADD("ts1;f=%s;m=%u;s=%u;k=", CONFIG_TEENSPIRIT_TYPING_COUNTER_NAME, s / 60, general.starts);
+    ADD("ts1;f=%s;m=%u;s=%u;w=%u.%u;u=%u;x=%u.%u;k=", CONFIG_TEENSPIRIT_TYPING_COUNTER_NAME, s / 60,
+        general.starts, general.saves, failed_saves, report_retries, general.mouse_presses,
+        general.mouse_s + mouse_ms / 1000);
     for (int i = 0; i < KEYS; i++) {
         const struct key_totals *k = &keys[i];
         uint32_t presses = 0;
@@ -484,10 +576,14 @@ static void build_report(void) {
             k->hold_used, k->hold_same, k->hold_lone);
     }
     ADD(";c=");
+    const char *comma = "";
     for (int i = 0; i < CHORDS; i++) {
         const struct chord_totals *c = &chord_totals[i];
-        ADD("%s%u-%u.%u.%u.%u.%u", i ? "," : "", c->a, c->b, c->fired, c->fired_undone, c->late,
-            c->late_undone);
+        if (c->fired || c->late) { /* leaving out the unused ones makes it much shorter */
+            ADD("%s%u-%u.%u.%u.%u.%u", comma, c->a, c->b, c->fired, c->fired_undone, c->late,
+                c->late_undone);
+            comma = ",";
+        }
     }
     uint32_t sum = 0;
     for (int i = 0; i < report_len; i++) {
@@ -500,6 +596,7 @@ static void reset_totals(void) {
     clear_totals();
     general.starts = 1;
     active_ms = 0;
+    mouse_ms = 0;
     dirty = true;
     save();
     report_len = 0;
@@ -510,7 +607,7 @@ static void report_work_cb(struct k_work *work) {
     if (report_at == NONE) {
         return;
     }
-    if (report_at == 0 && !report_key_down && any_down()) {
+    if (report_at == 0 && !key_sent && any_down()) {
         k_work_reschedule(&report_work, K_MSEC(300));
         return;
     }
@@ -523,16 +620,22 @@ static void report_work_cb(struct k_work *work) {
         }
         request = NOTHING;
     }
-    if (!report_key_down) {
-        send(true);
-    } else {
-        send(false);
-        if (++report_at >= report_len) {
-            report_at = NONE;
+    if (send(!key_sent) != 0) {
+        report_retries++;
+        if (++retries_in_a_row > MAX_RETRIES) {
+            cancel_report();
             return;
         }
+        k_work_reschedule(&report_work, K_MSEC(RETRY_MS));
+        return;
     }
-    k_work_reschedule(&report_work, K_MSEC(6));
+    retries_in_a_row = 0;
+    key_sent = !key_sent;
+    if (!key_sent && ++report_at >= report_len) {
+        report_at = NONE;
+        return;
+    }
+    k_work_reschedule(&report_work, K_MSEC(REPORT_STEP_MS));
 }
 
 static int64_t button_at;
@@ -549,6 +652,8 @@ static int on_released(struct zmk_behavior_binding *binding,
     if (held >= REPORT_HOLD_MS) {
         request = held >= RESET_HOLD_MS ? RESET : REPORT;
         report_at = 0;
+        key_sent = false;
+        retries_in_a_row = 0;
         k_work_reschedule(&report_work, K_MSEC(300));
     }
     return ZMK_BEHAVIOR_OPAQUE;
